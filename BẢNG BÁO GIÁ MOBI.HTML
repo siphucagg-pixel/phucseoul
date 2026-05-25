@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Báo Giá Mobile (Bản Quét Sâu)</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root { 
+            --primary: #0284c7; 
+            --primary-hover: #0369a1; 
+            --bg: #f1f5f9; 
+            --dark: #1e293b; 
+            --text-muted: #64748b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        body { background-color: var(--bg); color: var(--dark); padding-bottom: 20px; }
+
+        .header { background: white; padding: 15px; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .app-title { font-size: 1.2rem; color: var(--primary); margin-bottom: 15px; display: flex; align-items: center; gap: 8px; font-weight: bold; }
+        .search-wrapper { position: relative; margin-bottom: 10px; }
+        .search-wrapper i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); }
+        .search-input { width: 100%; padding: 12px 15px 12px 35px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; outline: none; transition: 0.2s; background: #f8fafc; }
+        .search-input:focus { border-color: var(--primary); background: white; }
+
+        .upload-label { display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--primary); color: white; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .upload-label:active { background: var(--primary-hover); transform: scale(0.98); }
+        #excelUpload { display: none; }
+
+        .product-list { padding: 10px 15px; }
+        .product-card { background: white; border-radius: 10px; padding: 15px; margin-bottom: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.03); border: 1px solid #e2e8f0; }
+        .p-code { font-size: 0.8rem; color: var(--primary); font-weight: bold; margin-bottom: 4px; display: block; }
+        .p-name { font-size: 1rem; font-weight: 600; line-height: 1.4; margin-bottom: 8px; color: var(--dark); }
+        .p-footer { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
+        .p-meta { font-size: 0.85rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px; }
+        .p-price { font-size: 1.15rem; font-weight: bold; color: #b45309; }
+        .btn-copy { background: #f1f5f9; color: var(--primary); border: 1px solid #cbd5e1; padding: 6px 12px; border-radius: 6px; font-weight: bold; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: 0.1s;}
+        .btn-copy:active { background: #cbd5e1; }
+
+        .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+        .empty-state i { font-size: 3rem; color: #cbd5e1; margin-bottom: 15px; }
+        
+        #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #10b981; color: white; padding: 10px 20px; border-radius: 30px; font-weight: bold; font-size: 0.9rem; opacity: 0; visibility: hidden; transition: 0.3s; z-index: 1000; box-shadow: 0 4px 6px rgba(0,0,0,0.1); white-space: nowrap;}
+        #toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(-10px); }
+        
+        #loader { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(255,255,255,0.9); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; display: none; }
+        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="app-title"><i class="fas fa-bolt"></i> Báo Giá Mobile</div>
+        <div class="search-wrapper">
+            <i class="fas fa-search"></i>
+            <input type="text" id="searchInput" class="search-input" placeholder="Tìm tên, mã sản phẩm..." oninput="filterProducts()">
+        </div>
+        <label class="upload-label">
+            <i class="fas fa-file-excel"></i> Chọn file Excel (Hỗ trợ đa Sheet)
+            <input type="file" id="excelUpload" accept=".xlsx, .xls, .csv" onchange="handleFileUpload(event)">
+        </label>
+    </div>
+
+    <div class="product-list" id="productList">
+        <div class="empty-state">
+            <i class="fas fa-folder-open"></i>
+            <h3>Chưa có dữ liệu</h3>
+            <p>Vui lòng tải lên file Excel Báo Giá. Hệ thống tự động quét tất cả các Sheet.</p>
+        </div>
+    </div>
+
+    <div id="loader"><div class="spinner"></div><p id="loaderText" style="margin-top:15px; font-weight:bold; color:var(--primary);">Đang cày nát file Excel...</p></div>
+    <div id="toast">Thành công!</div>
+
+    <script>
+        let productsData = [];
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.background = isError ? "#ef4444" : "#10b981";
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function formatMoney(num) {
+            if (!num || isNaN(num) || num === 0) return 'Liên hệ';
+            return Number(num).toLocaleString('vi-VN') + ' đ';
+        }
+
+        function removeVietnameseTones(str) {
+            if (!str) return "";
+            str = String(str).replace(/à|á|ạ|ả|ã|â|ầ|ấ|ậ|ẩ|ẫ|ă|ằ|ắ|ặ|ẳ|ẵ/g, "a").replace(/è|é|ẹ|ẻ|ẽ|ê|ề|ế|ệ|ể|ễ/g, "e").replace(/ì|í|ị|ỉ|ĩ/g, "i").replace(/ò|ó|ọ|ỏ|õ|ô|ồ|ố|ộ|ổ|ỗ|ơ|ờ|ớ|ợ|ở|ỡ/g, "o").replace(/ù|ú|ụ|ủ|ũ|ư|ừ|ứ|ự|ử|ữ/g, "u").replace(/ỳ|ý|ỵ|ỷ|ỹ/g, "y").replace(/đ/g, "d");
+            return str.toLowerCase().trim();
+        }
+
+        function extractPrice(val) {
+            if(val === undefined || val === null || val === '') return 0;
+            if (typeof val === 'number') return val; 
+            
+            let strVal = String(val).trim().toUpperCase();
+            if (strVal === 'CALL' || strVal.includes('LIÊN HỆ') || strVal.includes('TẶNG')) return 0; 
+
+            let str = strVal.replace(/[^\d,.-]/g, ''); 
+            if (!str) return 0;
+
+            let lastComma = str.lastIndexOf(','); 
+            let lastDot = str.lastIndexOf('.');
+            if (lastComma !== -1 && lastDot !== -1) {
+                if (lastComma > lastDot) str = str.replace(/\./g, '').replace(',', '.'); 
+                else str = str.replace(/,/g, '');
+            } else if (lastComma !== -1) {
+                str = str.replace(/,/g, '');
+            } else if (lastDot !== -1) {
+                let parts = str.split('.');
+                if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) str = str.replace(/\./g, '');
+            }
+            
+            str = str.replace(/[^\d.-]/g, '');
+            let num = parseFloat(str);
+            return isNaN(num) ? 0 : num;
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('loader').style.display = 'flex';
+            document.getElementById('loaderText').innerText = "Đang rà soát dữ liệu...";
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    
+                    let allExtractedData = [];
+
+                    // QUÉT TẤT CẢ CÁC SHEET TRONG FILE
+                    workbook.SheetNames.forEach(sheetName => {
+                        const sheet = workbook.Sheets[sheetName];
+                        const rawArray = XLSX.utils.sheet_to_json(sheet, {header: 1, defval: ""});
+                        if (rawArray.length === 0) return;
+
+                        let headerIdx = -1;
+                        let cMa = -1, cTen = -1, cBH = -1, cGia = -1;
+
+                        // Quét sâu tận 100 dòng để tìm dòng Tiêu Đề
+                        for (let i = 0; i < Math.min(100, rawArray.length); i++) {
+                            let row = rawArray[i];
+                            if (!row || row.length === 0) continue;
+                            
+                            let tempMa = -1, tempTen = -1, tempBH = -1, tempGia = -1;
+
+                            for (let j = 0; j < row.length; j++) {
+                                if (row[j] === undefined || row[j] === null || String(row[j]).trim() === '') continue;
+                                let normCell = removeVietnameseTones(String(row[j])).replace(/[\s.-]/g, '');
+                                
+                                // Nhận diện Mã
+                                if (tempMa === -1 && (normCell.includes('maht') || normCell.includes('mahang') || normCell.includes('masp') || normCell.includes('productcode') || normCell === 'pn' || normCell === 'ma' || normCell === 'model')) { tempMa = j; }
+                                // Nhận diện Tên/Mô tả
+                                else if (tempTen === -1 && (normCell.includes('ten') || normCell.includes('sanpham') || normCell.includes('diengiai') || normCell.includes('chitiet') || normCell.includes('description') || normCell.includes('cauhinh'))) { tempTen = j; }
+                                // Nhận diện Bảo hành
+                                else if (tempBH === -1 && (normCell.includes('baohanh') || normCell.includes('bh') || normCell.includes('warranty') || normCell.includes('thbh'))) { tempBH = j; }
+                                // Nhận diện Giá (Cho phép ghi đè để lấy cột Giá nằm ngoài cùng bên phải)
+                                else if (normCell.includes('gia') || normCell.includes('price') || normCell.includes('dongia') || normCell.includes('ban')) { tempGia = j; }
+                            }
+
+                            // Chốt dòng tiêu đề nếu tìm thấy Tên và Giá
+                            if (tempTen !== -1 && tempGia !== -1) {
+                                headerIdx = i; cMa = tempMa; cTen = tempTen; cBH = tempBH; cGia = tempGia; break;
+                            }
+                        }
+
+                        // Nếu không tìm ra bằng Text, dùng Thuật toán đoán mò (Fallback)
+                        if (headerIdx === -1) {
+                            for (let i = 0; i < Math.min(100, rawArray.length); i++) {
+                                let validCols = rawArray[i].filter(c => c !== undefined && c !== null && String(c).trim() !== '');
+                                // Dòng nào có > 3 cột dữ liệu thì có khả năng cao là bắt đầu bảng giá
+                                if (validCols.length >= 3) {
+                                    headerIdx = i - 1; // Giả định tiêu đề nằm ngay trên nó
+                                    if(headerIdx < 0) headerIdx = 0;
+                                    cTen = 1; // Thường cột 2 là Tên
+                                    cGia = rawArray[i].length - 1; // Thường cột cuối là Giá
+                                    // Chạy ngược tìm cột số để làm Giá
+                                    for(let k = rawArray[i].length - 1; k >= 0; k--) {
+                                         if(rawArray[i][k] !== '' && !isNaN(extractPrice(rawArray[i][k]))) { cGia = k; break; }
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+
+                        // Bóc tách dữ liệu
+                        if (headerIdx !== -1) {
+                            for (let i = headerIdx + 1; i < rawArray.length; i++) {
+                                let row = rawArray[i];
+                                if (!row) continue;
+                                
+                                let ten = cTen !== -1 && row[cTen] ? String(row[cTen]).trim() : '';
+                                if (!ten) continue;
+
+                                let ma = cMa !== -1 && row[cMa] ? String(row[cMa]).trim() : '';
+                                let bh = cBH !== -1 && row[cBH] ? String(row[cBH]).trim() : '';
+                                let giaRaw = cGia !== -1 ? row[cGia] : '';
+                                let giaNum = extractPrice(giaRaw);
+
+                                // Lọc rác: Tên phải dài hơn 3 ký tự hoặc Giá phải lớn hơn 0
+                                if (giaNum > 0 || ten.length > 3) {
+                                    allExtractedData.push({ ma: ma, ten: ten, bh: bh, gia: giaNum });
+                                }
+                            }
+                        }
+                    });
+
+                    if (allExtractedData.length === 0) {
+                        alert("File này quá đặc thù. Quét toàn bộ sheet nhưng không thể nhận diện được vùng chứa bảng giá!");
+                    } else {
+                        productsData = allExtractedData;
+                        renderProducts(productsData);
+                        showToast(`Quét thành công ${productsData.length} sản phẩm!`);
+                    }
+
+                } catch(err) {
+                    console.error(err);
+                    alert("Lỗi khi đọc file Excel! Hãy chắc chắn file không bị đặt mật khẩu.");
+                } finally {
+                    document.getElementById('loader').style.display = 'none';
+                    event.target.value = ""; // Xóa input để có thể upload lại chính file đó
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function renderProducts(data) {
+            const container = document.getElementById('productList');
+            if (data.length === 0) {
+                container.innerHTML = `<div class="empty-state"><i class="fas fa-box-open"></i><h3>Không tìm thấy sản phẩm</h3></div>`;
+                return;
+            }
+
+            let html = '';
+            data.forEach((item) => {
+                let safeMa = encodeURIComponent(item.ma || '');
+                let safeTen = encodeURIComponent(item.ten || '');
+                let safeBh = encodeURIComponent(item.bh || '');
+                let safeGia = formatMoney(item.gia);
+
+                html += `
+                    <div class="product-card">
+                        ${item.ma ? `<span class="p-code"><i class="fas fa-barcode"></i> ${item.ma}</span>` : ''}
+                        <div class="p-name">${item.ten}</div>
+                        <div class="p-footer">
+                            <div class="p-meta">
+                                <span><i class="fas fa-shield-alt"></i> BH: ${item.bh || 'N/A'}</span>
+                                <span class="p-price">${safeGia}</span>
+                            </div>
+                            <button class="btn-copy" onclick="copyToZalo('${safeMa}', '${safeTen}', '${safeBh}', '${safeGia}', this)">
+                                <i class="far fa-copy"></i> Copy
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function filterProducts() {
+            let keyword = removeVietnameseTones(document.getElementById('searchInput').value);
+            let terms = keyword.split(' ').filter(t => t.length > 0);
+            
+            let filtered = productsData.filter(item => {
+                let searchStr = removeVietnameseTones((item.ma || '') + ' ' + (item.ten || ''));
+                return terms.every(term => searchStr.includes(term));
+            });
+            
+            renderProducts(filtered.slice(0, 100)); // Giới hạn 100 item để lướt siêu mượt
+        }
+
+        function copyToZalo(maEnc, tenEnc, bhEnc, gia, btnElement) {
+            let ma = decodeURIComponent(maEnc);
+            let ten = decodeURIComponent(tenEnc);
+            let bh = decodeURIComponent(bhEnc);
+
+            let text = `${ma ? ma + ' - ' : ''}${ten}\nBảo hành: ${bh}\nGiá: ${gia}`;
+            
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(() => triggerCopyEffect(btnElement)).catch(() => fallbackCopy(text, btnElement));
+            } else {
+                fallbackCopy(text, btnElement);
+            }
+        }
+
+        function triggerCopyEffect(btn) {
+            let originalHtml = btn.innerHTML;
+            btn.innerHTML = `<i class="fas fa-check" style="color:#10b981;"></i> Đã Copy`;
+            showToast("Đã chép vào bộ nhớ tạm!");
+            setTimeout(() => { btn.innerHTML = originalHtml; }, 1500);
+        }
+
+        function fallbackCopy(text, btn) {
+            let textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed";
+            document.body.appendChild(textArea);
+            textArea.focus();
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                triggerCopyEffect(btn);
+            } catch (err) {
+                showToast("Trình duyệt chặn Copy!", true);
+            }
+            document.body.removeChild(textArea);
+        }
+    </script>
+</body>
+</html>
